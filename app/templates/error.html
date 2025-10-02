@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Yoi Korean - Verificación de correo</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1e293b, #0f172a);
+            color: #f1f5f9;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            text-align: center;
+        }
+
+        .logo {
+            width: 120px;
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            font-size: 2em;
+            margin-bottom: 10px;
+            color: #38bdf8;
+        }
+
+        p {
+            font-size: 1.2em;
+            margin-bottom: 30px;
+            color: #cbd5e1;
+        }
+
+        .button {
+            background-color: #38bdf8;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            font-size: 1em;
+            border-radius: 8px;
+            cursor: pointer;
+            text-decoration: none;
+            transition: background-color 0.3s ease;
+        }
+
+        .button:hover {
+            background-color: #0ea5e9;
+        }
+
+        .img-size {
+            width: 50%;
+            height: auto;
+        }
+    </style>
+</head>
+
+<body>
+    <div>
+        <img class="img-size" src="{{ url_for('static', filename='assets/logo.png') }}" alt="Logo image">
+
+        <h1>¡Error al verificar!</h1>
+        <p>{{ msg }}</p>
+    
+        <a href="yoiapp://auth" class="button">Volver a la app</a>
+    </div>
+
+</body>
+
+</html>

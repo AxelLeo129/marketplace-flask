@@ -1,0 +1,33 @@
+image: atlassian/default-image:latest
+
+pipelines:
+  branches:
+    test:
+      - step:
+          name: Deploy Development
+          deployment: Test
+          script:
+            - export DEPLOY_ENV="development"
+            - export PROJECT_TYPE=${PROJECT_TYPE}
+
+            # Conectar y ejecutar el deploy en el servidor
+            - apt-get update && apt-get install -y ssh
+            - mkdir -p ~/.ssh
+            - ssh-keyscan -H ${SERVER_IP} >> ~/.ssh/known_hosts
+            - chmod 644 ~/.ssh/known_hosts
+            - ssh -o StrictHostKeyChecking=no ${SSH_USER}@${SERVER_IP} "bash /etc/nginx/scripts/deploy.sh development ${PROJECT_TYPE}"
+
+    main:
+      - step:
+          name: Deploy Production
+          deployment: production
+          script:
+            - export DEPLOY_ENV="production"
+            - export PROJECT_TYPE=${PROJECT_TYPE}
+
+            # Conectar y ejecutar el deploy en el servidor
+            - apt-get update && apt-get install -y ssh
+            - mkdir -p ~/.ssh
+            - ssh-keyscan -H ${SERVER_IP} >> ~/.ssh/known_hosts
+            - chmod 644 ~/.ssh/known_hosts
+            - ssh -o StrictHostKeyChecking=no ${SSH_USER}@${SERVER_IP} "bash /etc/nginx/scripts/deploy.sh production ${PROJECT_TYPE}"
