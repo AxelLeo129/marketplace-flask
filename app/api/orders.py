@@ -13,6 +13,7 @@ from app.utils.datetime import now
 from app.utils.decorators import validate_access
 from app.utils.firebase import send_notification_to_store, send_notification_to_user
 from app.utils.response import format_response
+from app.utils.permissions import can_access_order, can_access_store, get_current_user, is_platform_admin
 from app.utils.utilities import convert_decimal_to_float
 from . import api_bp
 from app import mongo
@@ -281,10 +282,16 @@ class OrdersDetails(MethodView):
         Returns:
             JSON: Mensaje de éxito o error si la transición no es válida.
         """
+        user = get_current_user()
+        if not user:
+            return format_response(404, {"error": "User not found"}, "Not Found")
         try:
             order = mongo.db.orders.find_one({"_id": ObjectId(order_id)})
             if not order:
                 return format_response(404, {"error": "Order not found"}, "Not Found")
+
+            if not can_access_store(user, order["store"]):
+                return format_response(403, {"error": "You do not have access to this resource"}, "Forbidden")
 
             current_status = order["status"]
             new_status = order_data["status"]
@@ -360,6 +367,10 @@ class OrdersDetails(MethodView):
         if not order:
             return format_response(404, {"error": "Order not found"}, "Not Found")
 
+        user = get_current_user()
+        if not user or not can_access_order(user, order):
+            return format_response(403, {"error": "You do not have access to this resource"}, "Forbidden")
+
         # 2. Hago lookup de la tienda proyectando sólo name e image_url
         store = mongo.db.stores.find_one(
             { "_id": ObjectId(order["store"]), "_deleted": {"$ne": True} },
@@ -398,6 +409,10 @@ class OrdersInProgress(MethodView):
         Returns:
             JSON: Lista paginada de órdenes activas.
         """
+        user = get_current_user()
+        if not user or not can_access_store(user, store_id):
+            return format_response(403, {"error": "You do not have access to this resource"}, "Forbidden")
+
         # Parámetros de paginación
         page = int(filters.get("page", 1))
         per_page = int(filters.get("per_page", 10))
@@ -473,6 +488,10 @@ class OrdersStoreHistory(MethodView):
         Returns:
             JSON: Lista paginada de órdenes históricas.
         """
+        user = get_current_user()
+        if not user or not can_access_store(user, store_id):
+            return format_response(403, {"error": "You do not have access to this resource"}, "Forbidden")
+
         # Parámetros de paginación
         page = int(filters.get("page", 1))
         per_page = int(filters.get("per_page", 10))
@@ -567,6 +586,10 @@ class OrdersCustomerHistory(MethodView):
         Returns:
             JSON: Lista paginada de órdenes históricas.
         """
+        user = get_current_user()
+        if not user or (str(user["_id"]) != customer_id and not is_platform_admin(user)):
+            return format_response(403, {"error": "You do not have access to this resource"}, "Forbidden")
+
         # Parámetros de paginación
         page = int(filters.get("page", 1))
         per_page = int(filters.get("per_page", 10))

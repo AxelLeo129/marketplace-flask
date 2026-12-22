@@ -5,8 +5,9 @@ from dotenv import load_dotenv
 if os.getenv("ENV") != "PRODUCTION":
     load_dotenv(override=True)
 
-# Permitir transporte inseguro para OAuth2 en desarrollo (remover en producción)
-os.environ["OAUTHLIB_INSECURE_TRANSPORT"] = "1"
+# Permitir transporte inseguro (http) para OAuth2 solo en desarrollo
+if os.getenv("ENV") != "PRODUCTION":
+    os.environ["OAUTHLIB_INSECURE_TRANSPORT"] = "1"
 
 class Config:
     """
@@ -14,7 +15,7 @@ class Config:
     Se usa como plantilla para los entornos de desarrollo y producción.
     """
     ENV = os.getenv("ENV", "DEVELOPMENT")
-    DEBUG = os.getenv("DEBUG", "True").lower() == "true"  # Convierte a booleano
+    DEBUG = os.getenv("DEBUG", "False").lower() == "true"  # apagado salvo que se active explícitamente
     SECRET_KEY = os.getenv("SECRET_KEY")
     JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY")
 

@@ -1,4 +1,4 @@
-from marshmallow import Schema, fields
+from marshmallow import Schema, fields, validate
 from app.schemas.common import PagedListRequestSchema
 from app.utils.json import validate_object_id
 
@@ -6,7 +6,7 @@ class RatingSchema(Schema):
     """
     Esquema base para la creación y validación de datos de una calificación.
     """
-    rating = fields.Float(required=True, validate=lambda x: 1 <= x <= 5)
+    rating = fields.Float(required=True, validate=validate.Range(min=1, max=5))
     comment = fields.Str()
     store_id = fields.Str(required=True)
     order_id = fields.Str(required=True, validate=validate_object_id)

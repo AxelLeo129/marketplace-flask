@@ -16,7 +16,7 @@ class BaseStoreCatalogSchema(Schema):
     Esquema base para los catálogos de tiendas.
     """
     name = fields.Str()
-    availability = fields.List(fields.Nested(AvailabilitySchema), description="Tiempos en minutos de disponibilidad")
+    availability = fields.List(fields.Nested(AvailabilitySchema), metadata={"description": "Tiempos en minutos de disponibilidad"})
 
 class StoreCatalogSchema(Schema):
     """

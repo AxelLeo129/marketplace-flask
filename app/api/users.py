@@ -22,6 +22,14 @@ from app import mongo
 from bson import ObjectId
 from werkzeug.security import generate_password_hash
 from pymongo.errors import PyMongoError
+from app.utils.permissions import get_current_user, is_dev_admin
+
+# Campos internos del usuario que nunca se devuelven en la API
+PRIVATE_USER_FIELDS = (
+    "password", "email_verification_token", "token_expiration", "verification_code",
+    "verification_code_hash", "verification_code_expires_at", "verification_code_sent_at",
+    "verification_failed_attempts", "verification_locked_until",
+)
 
 users_bp = Blueprint("users", "users", url_prefix="/users", description="Users operations")
 
@@ -64,7 +72,7 @@ class UsersCommons(MethodView):
                 "last_name": "Doe"
             }
         """
-        complete_args = {**filter, "_deleted": {"$ne": True}}, {"password": 0}
+        complete_args = {**filter, "_deleted": {"$ne": True}}, {field: 0 for field in PRIVATE_USER_FIELDS}
         user = mongo.db.users.find_one(*complete_args)
         if not user:
             return format_response(404, {"not-found": "User not found"}, "Entity not found")
@@ -142,7 +150,7 @@ class Users(UsersCommons):
         pipeline = [
             match,
             {"$facet": {"totalData": data_step, "totalCount": [{"$count": "count"}]}},
-            {"$project": {"totalData.password": 0, "totalData.pipeline_data": 0}},
+            {"$project": {"totalData.pipeline_data": 0, **{f"totalData.{field}": 0 for field in PRIVATE_USER_FIELDS}}},
         ]
 
         # Execute the aggregation pipeline
@@ -189,6 +197,11 @@ class Users(UsersCommons):
                 - 400: Error de validación.
                 - 500: Error interno al crear el usuario.
         """
+        # Gestionar usuarios (incluido asignar roles) es exclusivo de dev-admin
+        current_user = get_current_user()
+        if not current_user or not is_dev_admin(current_user):
+            return format_response(403, {"error": "Only dev-admin can manage users"}, "Forbidden")
+
         # Validar contraseñas
         if user["password"] != user["repeat_password"]:
             return format_response(422, {"form": "Password and repeat password do not match"}, "Unprocessable Entity")
@@ -497,6 +510,11 @@ class User(UsersCommons):
             - Si se proporciona una nueva contraseña, valida que coincida con `repeat_password` y la encripta antes de guardar.
             - Actualiza los metadatos (`updated_at` y `updated_by`) automáticamente.
         """
+        # Gestionar usuarios (incluido asignar roles) es exclusivo de dev-admin
+        current_user = get_current_user()
+        if not current_user or not is_dev_admin(current_user):
+            return format_response(403, {"error": "Only dev-admin can manage users"}, "Forbidden")
+
         if not mongo.db.users.find_one({"_id": ObjectId(user_id), "_deleted": {"$ne": True}}):
             return format_response(404, {"not-found": "User not found"}, "Entity not found")
 
@@ -545,6 +563,11 @@ class User(UsersCommons):
             - Marca al usuario como eliminado (`_deleted: True`) en lugar de eliminarlo físicamente.
             - Actualiza los metadatos de eliminación (`_deleted_at`, `_deleted_by`).
         """
+        # Gestionar usuarios (incluido asignar roles) es exclusivo de dev-admin
+        current_user = get_current_user()
+        if not current_user or not is_dev_admin(current_user):
+            return format_response(403, {"error": "Only dev-admin can manage users"}, "Forbidden")
+
         if not mongo.db.users.find_one({"_id": ObjectId(user_id), "_deleted": {"$ne": True}}):
             return format_response(404, {"not-found": "User not found"}, "Entity not found")
         

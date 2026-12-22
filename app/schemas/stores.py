@@ -64,14 +64,14 @@ class MerchantByProductSchema(Schema):
         - sort_by (str): Campo por el cual se ordenan los resultados.
         - sort_order (str): Orden de clasificación (ASC o DESC).
     """
-    product_name = fields.Str(required=True, description="Nombre (o parte) del producto")
-    lat          = fields.Float(required=True, description="Latitud del cliente")
-    lng          = fields.Float(required=True, description="Longitud del cliente")
-    radius       = fields.Int(missing=5000, description="Radio de búsqueda en metros")
-    page         = fields.Int(missing=1)
-    per_page     = fields.Int(missing=10)
-    sort_by      = fields.Str(missing=None)
-    sort_order   = fields.Str(missing="ASC")
+    product_name = fields.Str(required=True, metadata={"description": "Nombre (o parte) del producto"})
+    lat          = fields.Float(required=True, metadata={"description": "Latitud del cliente"})
+    lng          = fields.Float(required=True, metadata={"description": "Longitud del cliente"})
+    radius       = fields.Int(load_default=5000, metadata={"description": "Radio de búsqueda en metros"})
+    page         = fields.Int(load_default=1)
+    per_page     = fields.Int(load_default=10)
+    sort_by      = fields.Str(load_default=None)
+    sort_order   = fields.Str(load_default="ASC")
 
 class NearbyStoresRequestSchema(Schema):
     """
@@ -86,10 +86,10 @@ class NearbyStoresRequestSchema(Schema):
         - sort_by (str): Campo por el cual se ordenan los resultados.
         - sort_order (str): Orden de clasificación (ASC o DESC).
     """
-    lat        = fields.Float(required=True, description="Latitud del punto de búsqueda")
-    lng        = fields.Float(required=True, description="Longitud del punto de búsqueda")
-    radius     = fields.Int(required=True, description="Radio de búsqueda en metros")
-    page       = fields.Int(missing=1, description="Página para paginación")
-    per_page   = fields.Int(missing=10, description="Elementos por página")
-    sort_by    = fields.Str(missing=None, description="Campo para ordenar")
-    sort_order = fields.Str(missing="ASC")
+    lat        = fields.Float(required=True, metadata={"description": "Latitud del punto de búsqueda"})
+    lng        = fields.Float(required=True, metadata={"description": "Longitud del punto de búsqueda"})
+    radius     = fields.Int(required=True, metadata={"description": "Radio de búsqueda en metros"})
+    page       = fields.Int(load_default=1, metadata={"description": "Página para paginación"})
+    per_page   = fields.Int(load_default=10, metadata={"description": "Elementos por página"})
+    sort_by    = fields.Str(load_default=None, metadata={"description": "Campo para ordenar"})
+    sort_order = fields.Str(load_default="ASC")

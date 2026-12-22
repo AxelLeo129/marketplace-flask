@@ -15,22 +15,33 @@ This is the API for the Contabot project.
 
 To set up and run this project locally, follow these steps:
 
-1. **Install Poetry**: If you do not have Poetry installed, you can install it by following the instructions on the [Poetry website](https://python-poetry.org/docs/).
+Requirements: **Python 3.15** and **Poetry 2.x**.
 
-2. **Install Dependencies**: Run the following command to install the necessary dependencies:
+1. **Install Python 3.15 and Poetry**: see [python.org](https://www.python.org/downloads/) and the [Poetry website](https://python-poetry.org/docs/).
+
+2. **Install Dependencies** (creates a Python 3.15 virtual environment):
    ```bash
+   poetry env use 3.15
    poetry install
    ```
 
-3. **Activate the Virtual Environment**: To activate the Poetry-created virtual environment, you can use:
+3. **Run the Application** on port 8000 (`poetry shell` was removed in Poetry 2, use `poetry run`):
    ```bash
-   poetry shell
+   FLASK_APP=app FLASK_RUN_PORT=8000 poetry run flask run
    ```
 
-4. **Run the Application**: Start the Flask application on port 8000 by setting the `FLASK_RUN_PORT` environment variable:
-   ```bash
-   FLASK_APP=app FLASK_RUN_PORT=8000 flask run
-   ```
+   `DEBUG` is off by default. For local development add `DEBUG=True` to your `.env` to see error details in responses.
+
+### Tests
+
+The tests use an in-memory MongoDB (mongomock) and fake Firebase/SendGrid, so they need no internet or credentials:
+```bash
+poetry run pytest
+```
+
+- `tests/test_app.py`: the app starts and schemas validate correctly.
+- `tests/test_auth.py`: login, verification code (expiry, attempts, lockout) and password recovery.
+- `tests/test_permissions.py`: users can only access their own orders, stores, profile, devices and images.
 
 ### Endpoints
 

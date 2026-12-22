@@ -19,4 +19,4 @@ class FCMTokenSchema(Schema):
         - El campo `storeId` debe tener el formato válido de un ObjectId de MongoDB.
     """
     token = fields.Str(required=True)
-    user_id = fields.Str(required=True, validate=validate_object_id)
+    user_id = fields.Str(validate=validate_object_id)  # opcional: se usa el usuario del token

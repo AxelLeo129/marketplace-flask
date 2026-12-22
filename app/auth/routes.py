@@ -8,18 +8,41 @@ from app.schemas.users import AddressFieldsSchema, BirthdateSchema, CreateUserSc
 from app.utils.email import send_email
 from app.utils.enums import EmailType, OnboardingStep
 from app.utils.token import generate_token_with_expired
-from app.utils.utilities import generar_string_aleatorio
 from . import auth_bp
 from flask import jsonify, render_template
-from flask_jwt_extended import create_access_token, get_jwt_identity, jwt_required
+from flask_jwt_extended import create_access_token, get_jwt, get_jwt_identity, jwt_required
 from werkzeug.security import generate_password_hash, check_password_hash
-from app.utils.datetime import now
+from app.utils.datetime import as_utc, now
 from pymongo.errors import PyMongoError
-import random
+import secrets
 
 MINUTES_TO_CHANGE_PASS = 10
 MINUTES_TO_EXPIRE_TOKEN = 60 * 24
-ADMIN_ROLE_NAME = "dev-admin"
+
+# Código de verificación por email (recuperar contraseña desde la app)
+VERIFICATION_CODE_MINUTES = 10        # vigencia del código
+VERIFICATION_MAX_ATTEMPTS = 5         # intentos fallidos antes de bloquear
+VERIFICATION_LOCK_MINUTES = 15        # duración del bloqueo
+VERIFICATION_RESEND_SECONDS = 60      # espera mínima entre envíos
+
+# Campos internos que nunca deben salir en una respuesta
+SENSITIVE_USER_FIELDS = (
+    "password", "apps", "email_verification_token", "token_expiration",
+    "verification_code", "verification_code_hash", "verification_code_expires_at",
+    "verification_code_sent_at", "verification_failed_attempts", "verification_locked_until",
+)
+
+# Respuesta genérica para no revelar qué correos están registrados
+GENERIC_EMAIL_SENT_MSG = "If the email is registered, you will receive a message shortly"
+
+
+def create_password_reset_token(email: str) -> str:
+    """Token corto que solo sirve para llamar a /auth/reset-password."""
+    return create_access_token(
+        identity=email,
+        expires_delta=timedelta(minutes=MINUTES_TO_CHANGE_PASS),
+        additional_claims={"needs_password_reset": True},
+    )
 
 @auth_bp.route("/register", methods=["POST"])
 @auth_bp.arguments(CreateUserSchema)
@@ -230,50 +253,28 @@ def login(args):
     email = args.get("email")
     password = args.get("password")
     app = args.get("app")
-    user = mongo.db.users.find_one({"email": email})
+    user = mongo.db.users.find_one({"email": email, "_deleted": {"$ne": True}})
 
-    if not user:
-        return jsonify({"message": "Bad email"}), 401
-    
-    if app not in user["apps"]:
+    # Mismo mensaje para correo inexistente o contraseña incorrecta (no revela cuentas)
+    if not user or not user.get("enabled") or not check_password_hash(user["password"], password):
+        return jsonify({"message": "Bad email or password"}), 401
+
+    if app not in user.get("apps", []):
         return jsonify({"message": "User does not have access to this app"}), 403
 
     role = mongo.db.roles.find_one({"_id": user["role"]})
-    
-    if user.get("enabled") and check_password_hash(user["password"], password):
-        keys_to_remove = ("password", "apps", "email_verification_token")
-        for key in keys_to_remove:
-            user.pop(key, None)
+    for key in SENSITIVE_USER_FIELDS:
+        user.pop(key, None)
 
-        if "needs_password_reset" in user and user["needs_password_reset"]:
-            access_token = create_access_token(
-                expires_delta=timedelta(minutes=MINUTES_TO_CHANGE_PASS),
-                identity=email,
-                additional_claims={
-                    "needs_password_reset": True,
-                },
-            )
-            return jsonify(access_token=access_token, user=user), 200
+    if user.get("needs_password_reset"):
+        return jsonify(access_token=create_password_reset_token(email), user=user), 200
 
-        elif role["name"] == ADMIN_ROLE_NAME:
-            access_token = create_access_token(
-                expires_delta=False,
-                identity=email,
-                additional_claims={"role": role["name"]},
-            )
-            return jsonify(access_token=access_token, user=user), 200
-    
-        else:
-            access_token = create_access_token(
-                expires_delta=timedelta(minutes=MINUTES_TO_EXPIRE_TOKEN),
-                identity=email,
-                additional_claims={"role": role["name"]},
-            )
-            return jsonify(
-                access_token=access_token, expires=MINUTES_TO_EXPIRE_TOKEN * 60, user=user
-            ), 200
-    
-    return jsonify({"message": "Bad email or password"}), 401
+    access_token = create_access_token(
+        expires_delta=timedelta(minutes=MINUTES_TO_EXPIRE_TOKEN),
+        identity=email,
+        additional_claims={"role": role["name"] if role else ""},
+    )
+    return jsonify(access_token=access_token, expires=MINUTES_TO_EXPIRE_TOKEN * 60, user=user), 200
 
 @auth_bp.route("/verify-code", methods=["POST"])
 @auth_bp.response(200, SimpleResponseSchema, description="Code verified successfully")
@@ -324,29 +325,51 @@ def verify_code(args):
           }
 
     Notas:
-        - Si el código coincide, se elimina el campo `verification_code`.
+        - El código vence a los 10 minutos y se puede usar una sola vez.
+        - Tras 5 intentos fallidos el código se invalida y la cuenta se bloquea 15 minutos (429).
+        - El token devuelto dura 10 minutos y solo sirve para `/auth/reset-password`.
     """
-    try:
-        email = args.get("email")
-        code = args.get("code")
-        user = mongo.db.users.find_one({"email": email})
+    email = args.get("email")
+    code = str(args.get("code", ""))
+    user = mongo.db.users.find_one({"email": email, "_deleted": {"$ne": True}})
+    invalid = (jsonify({"message": "Invalid code or email"}), 400)
+    if not user:
+        return invalid
 
-        if not user or user.get("verification_code") != code:
-            return jsonify({"message": "Invalid code or email"}), 400
+    current = now()
+    locked_until = as_utc(user.get("verification_locked_until"))
+    if locked_until and locked_until > current:
+        return jsonify({"message": "Too many attempts, try again later"}), 429
 
-        # Eliminar el campo verification_code del usuario
-        result = mongo.db.users.update_one({"email": email}, {"$unset": {"verification_code": ""}})
+    code_hash = user.get("verification_code_hash")
+    expires_at = as_utc(user.get("verification_code_expires_at"))
+    if not code_hash or not expires_at or expires_at < current:
+        return invalid
 
-        if result.modified_count > 0:
-            access_token = create_access_token(
-                expires_delta=False,
-                identity=email
-            )
-            return jsonify({"message": "Code verified successfully", "token": access_token}), 200
-        else:
-            return jsonify({"message": "Unable to verify code, try again later"}), 500
-    except Exception as e:
-        return jsonify({"message": "An unexpected error occurred", "details": str(e)}), 500
+    if not check_password_hash(code_hash, code):
+        attempts = user.get("verification_failed_attempts", 0) + 1
+        update = {"$set": {"verification_failed_attempts": attempts}}
+        if attempts >= VERIFICATION_MAX_ATTEMPTS:
+            # Se invalida el código y se bloquea un tiempo para frenar la fuerza bruta
+            update = {
+                "$set": {
+                    "verification_failed_attempts": 0,
+                    "verification_locked_until": current + timedelta(minutes=VERIFICATION_LOCK_MINUTES),
+                },
+                "$unset": {"verification_code_hash": "", "verification_code_expires_at": ""},
+            }
+        mongo.db.users.update_one({"_id": user["_id"]}, update)
+        return invalid
+
+    # Código correcto: se consume (un solo uso) y se entrega un token que solo permite cambiar la contraseña
+    mongo.db.users.update_one(
+        {"_id": user["_id"]},
+        {
+            "$set": {"verification_failed_attempts": 0},
+            "$unset": {"verification_code_hash": "", "verification_code_expires_at": "", "verification_code": ""},
+        },
+    )
+    return jsonify({"message": "Code verified successfully", "token": create_password_reset_token(email)}), 200
 
 @auth_bp.route("/send-verification-code", methods=["POST"])
 @auth_bp.response(200, SimpleResponseSchema, description="Verification code sent")
@@ -369,8 +392,8 @@ def send_verification_code(args):
 
     Returns:
         Response: Respuesta HTTP con uno de los siguientes códigos de estado:
-            - 200: Código enviado correctamente.
-            - 401: Usuario no encontrado.
+            - 200: Solicitud recibida (exista o no el correo).
+            - 429: Se pidió un código hace menos de 60 segundos.
             - 500: Error interno al enviar el correo.
 
     Ejemplo de solicitud:
@@ -395,40 +418,44 @@ def send_verification_code(args):
           }
 
     Notas:
-        - Genera un código aleatorio de 4 dígitos.
-        - Envía el código al correo electrónico del usuario utilizando la plantilla de SendGrid.
+        - Genera un código aleatorio de 4 dígitos con `secrets` y guarda solo su hash.
+        - Responde 200 con el mismo mensaje aunque el correo no exista (no revela cuentas).
+        - Se puede pedir un código nuevo cada 60 segundos (429 si es antes).
     """
-    try:
-        email = args.get("email")
-        user = mongo.db.users.find_one({"email": email})
-        
-        if not user:
-            return jsonify({"message": "User not found"}), 401
-        
-        # Generar un código aleatorio de 4 dígitos
-        verification_code = str(random.randint(1000, 9999))
+    email = args.get("email")
+    user = mongo.db.users.find_one({"email": email, "_deleted": {"$ne": True}})
+    if not user:
+        # No se revela si el correo existe
+        return jsonify({"message": GENERIC_EMAIL_SENT_MSG}), 200
 
-        # Guardar el código en el usuario
-        user['verification_code'] = verification_code
-        result = mongo.db.users.update_one({"email": email}, {"$set": user})
+    current = now()
+    sent_at = as_utc(user.get("verification_code_sent_at"))
+    if sent_at and (current - sent_at).total_seconds() < VERIFICATION_RESEND_SECONDS:
+        return jsonify({"message": "Wait a minute before requesting another code"}), 429
 
-        # Enviar el código al correo electrónico
-        response = send_email(
-            user["email"],
-            "Código de Verificación",
-            {
-                "name": f"{user['first_name']} {user['last_name']}".strip(),
-                "code": verification_code
+    # Código de 4 dígitos (la app usa un input de 4); se guarda solo su hash
+    verification_code = f"{secrets.randbelow(10000):04d}"
+    mongo.db.users.update_one(
+        {"_id": user["_id"]},
+        {
+            "$set": {
+                "verification_code_hash": generate_password_hash(verification_code),
+                "verification_code_expires_at": current + timedelta(minutes=VERIFICATION_CODE_MINUTES),
+                "verification_code_sent_at": current,
             },
-            EmailType.VERIFICATION_CODE  # Asegúrate de tener este tipo de plantilla en SendGrid
-        )
+            "$unset": {"verification_code": ""},
+        },
+    )
 
-        if result.modified_count > 0 and response == 202:
-            return jsonify({"message": "Verification code sent successfully"}), 200
-        else:
-            return jsonify({"message": "Unable to send verification code, try again later"}), 500
-    except Exception as e:
-        return jsonify({"message": "An unexpected error occurred", "details": str(e)}), 500
+    response = send_email(
+        user["email"],
+        "Código de Verificación",
+        {"name": f"{user['first_name']} {user['last_name']}".strip(), "code": verification_code},
+        EmailType.VERIFICATION_CODE,
+    )
+    if response != 202:
+        return jsonify({"message": "Unable to send verification code, try again later"}), 500
+    return jsonify({"message": GENERIC_EMAIL_SENT_MSG}), 200
 
 @auth_bp.route("/reset-password", methods=["POST"])
 @jwt_required()
@@ -445,7 +472,7 @@ def reset_password(payload: ResetPasswordSchema):
 
     Decoradores:
         - `@jwt_required()`: Requiere que el usuario esté autenticado mediante un token JWT.
-        - `@role_required(Role.ONLY_PASS_CHANGE.value)`: Requiere que el rol del usuario sea `ONLY_PASS_CHANGE`.
+        - Solo acepta tokens con el claim `needs_password_reset` (los de recuperación o contraseña temporal); 403 si no.
         - `@auth_bp.arguments(ResetPasswordSchema)`: Valida que los datos de entrada cumplan con el esquema `ResetPasswordSchema`.
 
     Args:
@@ -495,6 +522,9 @@ def reset_password(payload: ResetPasswordSchema):
         - Actualiza el campo `needs_password_reset` a `False` para indicar que el cambio fue exitoso.
         - Si la actualización en la base de datos falla, devuelve un error 500.
     """
+    if not get_jwt().get("needs_password_reset"):
+        return jsonify({"message": "A password reset token is required"}), 403
+
     if payload["password"] != payload["repeat_password"]:
         return jsonify({"message": "Password and repeat password do not match"}), 400
 
@@ -571,34 +601,28 @@ def recovery_password(args):
           ```
 
     Notas:
-        - Si el usuario no se encuentra en la base de datos, se devuelve un error 401.
-        - Genera una nueva contraseña aleatoria de 4 caracteres utilizando la función `generar_string_aleatorio`.
-        - La contraseña se encripta antes de ser almacenada en la base de datos.
-        - Se marca al usuario con `needs_password_reset = True` para indicar que debe cambiar su contraseña en el próximo inicio de sesión.
-        - Envía un correo electrónico utilizando la plantilla de recuperación definida en `EmailType.RECOVERY_PASSWORD`.
+        - NO cambia la contraseña: la actual sigue funcionando hasta que el dueño use el enlace.
+        - El enlace lleva un token de 10 minutos que solo sirve para `/auth/reset-password`.
+        - Responde 200 con el mismo mensaje aunque el correo no exista (no revela cuentas).
 
     """
     email = args.get("email")
-    user = mongo.db.users.find_one({"email": email})
-    access_token = create_access_token(
-        expires_delta=timedelta(minutes=MINUTES_TO_CHANGE_PASS),
-        identity=email,
-        additional_claims={
-            "needs_password_reset": True,
-        },
-    )
+    user = mongo.db.users.find_one({"email": email, "_deleted": {"$ne": True}})
     if not user:
-        return jsonify({"message": "User not found"}), 401
-    user['password'] = generate_password_hash(generar_string_aleatorio(4))
-    user['needs_password_reset'] = True
-    resetPasswordUrl = get_config().RESET_PASSWORD_URL+ f"?access_token={access_token}"
-    result = mongo.db.users.update_one({"email": email}, {"$set": user})
-    response = send_email(user["email"], "Recuperación de contraseña", { "name": f"{user['first_name']} {user['last_name']}".strip(), "resetPasswordUrl": resetPasswordUrl }, EmailType.RECOVERY_PASSWORD)
+        # No se revela si el correo existe
+        return jsonify({"message": GENERIC_EMAIL_SENT_MSG}), 200
 
-    if result.modified_count > 0 and response == 202:
-        return jsonify({"message": "Email send correctly"}), 200
-    else:
-        return jsonify({"message": "Unable to update user, try again later"}), 500
+    # La contraseña actual sigue funcionando hasta que el dueño use el enlace
+    reset_password_url = get_config().RESET_PASSWORD_URL + f"?access_token={create_password_reset_token(email)}"
+    response = send_email(
+        user["email"],
+        "Recuperación de contraseña",
+        {"name": f"{user['first_name']} {user['last_name']}".strip(), "resetPasswordUrl": reset_password_url},
+        EmailType.RECOVERY_PASSWORD,
+    )
+    if response != 202:
+        return jsonify({"message": "Unable to send email, try again later"}), 500
+    return jsonify({"message": GENERIC_EMAIL_SENT_MSG}), 200
 
 @auth_bp.route("/verify-email", methods=["GET"])
 @auth_bp.arguments(VerifyEmailSchema, location="query")

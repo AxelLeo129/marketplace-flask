@@ -1,37 +1,45 @@
-[tool.poetry]
-name = "conta-bot-api"
+[project]
+name = "marketplace-api"
 version = "0.1.0"
-description = ""
-authors = ["Bryan Cruz <bcruz@thinkotb.io>"]
+description = "API del marketplace (Flask + MongoDB)"
+authors = [{ name = "Bryan Cruz", email = "bcruz@thinkotb.io" }]
 readme = "README.md"
-packages = [{include = "app"}]
+requires-python = ">=3.15,<3.16"
+dependencies = [
+    "flask>=3.1.3,<4",
+    "flask-smorest>=0.47.0,<0.48",
+    "flask-pymongo>=3.0.1,<4",
+    "flask-cors>=6.0.5,<7",
+    "flask-jwt-extended>=4.7.4,<5",
+    "marshmallow>=4.4.0,<5",
+    "pymongo>=4.20.3,<5",
+    "gunicorn>=27.0.1,<28",
+    "python-dotenv>=1.2.4,<2",
+    "sendgrid>=6.12.5,<7",
+    "boto3>=1.45.5,<2",
+    "firebase-admin>=7.8.0,<8",
+]
 
-[tool.poetry.dependencies]
-python = "^3.11"
-flask = "^3.0.3"
-flask-smorest = "^0.44.0"
-flask-pymongo = "^2.3.0"
-flask-cors = "^4.0.1"
-flask-jwt-extended = "^4.6.0"
-gunicorn = "^22.0.0"
-google-auth = "^2.32.0"
-google-auth-oauthlib = "^1.2.1"
-google-api-python-client = "^2.137.0"
-python-dateutil = "^2.9.0.post0"
-pandas = "^2.2.2"
-python-dotenv = "^1.0.1"
-sendgrid = "^6.11.0"
-boto3 = "^1.36.1"
-firebase-admin = "^6.7.0"
-
+[tool.poetry]
+packages = [{ include = "app" }]
 
 [tool.poetry.group.dev.dependencies]
-pre-commit = "^3.8.0"
-ruff = "^0.5.6"
+pre-commit = "^4.7.0"
+ruff = "^0.17.8"
+pytest = "^9.2.0"
+mongomock = "^4.3.0"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = [
+    # Aviso de webargs (dependencia de flask-smorest), no de nuestro código
+    "ignore:'asyncio.iscoroutinefunction' is deprecated:DeprecationWarning",
+]
 
 [tool.ruff]
-extend-exclude = ['app/**/__init__.py']
+target-version = "py315"
+extend-exclude = ["app/**/__init__.py"]
 
 [build-system]
-requires = ["poetry-core"]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"

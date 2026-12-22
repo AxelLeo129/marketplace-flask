@@ -11,7 +11,7 @@ from datetime import date, datetime
 import firebase_admin
 from firebase_admin import credentials
 import os
-from werkzeug.exceptions import UnprocessableEntity
+from werkzeug.exceptions import HTTPException, UnprocessableEntity
 
 class UpdatedJSONProvider(DefaultJSONProvider):
     def default(self, o):
@@ -30,6 +30,20 @@ def create_app():
     cors = CORS(app)
     jwt = JWTManager(app)
     mongo = PyMongo(app)
+
+    @jwt.token_verification_loader
+    def allow_reset_tokens_only_on_reset(_jwt_header, jwt_data):
+        """
+        Los tokens de cambio de contraseña (claim `needs_password_reset`) solo
+        pueden usarse en /auth/reset-password; en cualquier otro endpoint se rechazan.
+        """
+        if jwt_data.get("needs_password_reset"):
+            return request.endpoint == "auth.reset_password"
+        return True
+
+    @jwt.token_verification_failed_loader
+    def reset_token_rejected(_jwt_header, _jwt_data):
+        return jsonify({"message": "This token can only be used to reset the password"}), 403
 
     # — Aquí creamos el índice de geolocalización (sólo se ejecutará una vez) —
     with app.app_context():
@@ -88,8 +102,14 @@ def log_request_info():
 # Error handling
 @app.errorhandler(Exception)
 def internal_server_error(e):
+    # Los errores HTTP (404, 405...) conservan su código original
+    if isinstance(e, HTTPException):
+        return jsonify({"message": e.description}), e.code
     app.logger.error("🔥 Error detectado:", exc_info=True)
-    return jsonify({"message": "Internal server error", "error": str(e)}), 500
+    body = {"message": "Internal server error"}
+    if app.config.get("DEBUG"):
+        body["error"] = str(e)  # el detalle solo se expone en desarrollo
+    return jsonify(body), 500
 
 
 @app.route("/ping")

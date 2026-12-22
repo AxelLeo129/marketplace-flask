@@ -41,7 +41,7 @@ class BaseUserSchema(Schema):
     phone = fields.Str(required=True)
     role = fields.Str(validate=validate_object_id)
     stores = fields.List(fields.Str(validate=validate_object_id))
-    apps = fields.List(fields.Str(), require=True, validate=validate.Length(min=1))
+    apps = fields.List(fields.Str(), validate=validate.Length(min=1))
 
 class CreateUserSchema(BaseUserSchema, ResetPasswordSchema):
     """
@@ -103,7 +103,7 @@ class EditUserSchema(Schema):
     last_name = fields.Str()
     role = fields.Str(required=True, validate=validate_object_id)
     stores = fields.List(fields.Str(validate=validate_object_id))
-    apps = fields.List(fields.Str(), require=True, validate=validate.Length(min=1))
+    apps = fields.List(fields.Str(), validate=validate.Length(min=1))
 
 class UserSchema(AuditableEntitySchema, BaseUserSchema):
     """

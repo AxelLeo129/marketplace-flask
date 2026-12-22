@@ -54,28 +54,28 @@ sudo apt update && sudo apt upgrade -y
 sudo apt install -y software-properties-common
 sudo add-apt-repository ppa:deadsnakes/ppa -y
 sudo apt update
-sudo apt install -y python3.12 python3.12-venv python3.12-dev
-python3.12 --version
+sudo apt install -y python3.15 python3.15-venv python3.15-dev
+python3.15 --version
 pip --version
-python3.12-pip
+python3.15-pip
 python3-pip
-python3.12 -m ensurepip --default-pip
-python3.12 -m pip --version
-python3.12 -m pip install poetry
-python3.12 -m pip install testresources
-python3.12 -m pip install poetry
-poetry env use python3.12
-python3.12 -m pip list | grep six
-python3.12 -m pip uninstall six -y
-python3.12 -m pip install six
-poetry env use python3.12
+python3.15 -m ensurepip --default-pip
+python3.15 -m pip --version
+python3.15 -m pip install poetry
+python3.15 -m pip install testresources
+python3.15 -m pip install poetry
+poetry env use python3.15
+python3.15 -m pip list | grep six
+python3.15 -m pip uninstall six -y
+python3.15 -m pip install six
+poetry env use python3.15
 date
 sudo timedatectl set-timezone UTC
 sudo timedatectl set-ntp true
 sudo apt update && sudo apt install --reinstall ca-certificates
 sudo update-ca-certificates
-python3.12 -m pip uninstall urllib3 requests -y
-python3.12 -m pip install --no-cache-dir urllib3 requests
+python3.15 -m pip uninstall urllib3 requests -y
+python3.15 -m pip install --no-cache-dir urllib3 requests
 poetry install
 ```
 

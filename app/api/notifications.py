@@ -5,6 +5,7 @@ from bson import ObjectId
 from app import mongo
 from app.utils.datetime import now
 from app.utils.response import format_response
+from app.utils.permissions import get_current_user
 from . import api_bp
 from firebase_admin import messaging
 
@@ -39,16 +40,17 @@ class FCMSubscribe(MethodView):
     @api_bp.arguments(FCMTokenSchema)
     def post(self, data: FCMTokenSchema):
         token = data["token"]
-        user_id = data.get("user_id")
 
-        user_object_id = ObjectId(user_id)
-        user = mongo.db.users.find_one({
-            "_id": user_object_id,
-            "_deleted": {"$ne": True}
-        })
-
+        # El usuario sale del token JWT, nunca del body: así nadie puede registrar
+        # su dispositivo a nombre de otro usuario o tienda.
+        user = get_current_user()
         if not user:
             return format_response(404, {"NotFound": "User not found"}, "Entity not found")
+
+        if data.get("user_id") and data["user_id"] != str(user["_id"]):
+            return format_response(403, {"error": "user_id does not match the authenticated user"}, "Forbidden")
+
+        user_id = str(user["_id"])
 
         role = mongo.db.roles.find_one({"_id": ObjectId(user.get("role"))})
         if not role:
