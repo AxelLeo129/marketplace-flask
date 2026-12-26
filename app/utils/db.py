@@ -72,19 +72,12 @@ CONFIG_DATA: List[Dict[str, Any]] = [
     },
     {
         "key": "order_states",
+        # Transiciones permitidas: estado actual -> estados siguientes.
+        # Deben coincidir con los estados que usan el código y los frontends.
         "states": {
-            "pendiente": [
-                "aceptada",
-                "rechazada",
-                "cancelada"
-            ],
-            "aceptada": [
-                "lista para recoger",
-                "cancelada"
-            ],
-            "lista para recoger": [
-                "finalizada"
-            ]
+            "pending": ["accepted", "rejected", "canceled"],
+            "accepted": ["ready_to_pick_up", "canceled"],
+            "ready_to_pick_up": ["completed"]
         },
         "created_at": "2025-03-10T10:00:00Z"
     }

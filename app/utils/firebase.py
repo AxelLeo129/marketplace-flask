@@ -1,4 +1,5 @@
 from bson import ObjectId
+import firebase_admin
 from firebase_admin import messaging
 from app import mongo
 
@@ -17,6 +18,9 @@ def send_notification_to_store(store_id, title, body):
     Returns:
         None
     """
+    if not firebase_admin._apps:
+        print(f"🔕 Firebase desactivado: notificación a tienda {store_id} no enviada ({title})")
+        return
     try:
         message = messaging.Message(
             notification=messaging.Notification(title=title, body=body),
@@ -25,8 +29,8 @@ def send_notification_to_store(store_id, title, body):
         response = messaging.send(message)
         print(f"✅ Notificación enviada a {store_id} → {response}")
     except Exception as e:
-        print(f"❌ Error al enviar a {token}: {e}")
-        
+        print(f"❌ Error al enviar a la tienda {store_id}: {e}")
+
 
 def send_notification_to_user(user_id, title, body, custom_data):
     """
@@ -43,7 +47,9 @@ def send_notification_to_user(user_id, title, body, custom_data):
     Returns:
         None
     """
-    print(f"Enviando notificacion customer")
+    if not firebase_admin._apps:
+        print(f"🔕 Firebase desactivado: notificación a usuario {user_id} no enviada ({title})")
+        return
     tokens = [doc["token"] for doc in mongo.db.fcmtoken.find({
         "user_id": str(user_id),
         "_deleted": {"$ne": True}

@@ -25,10 +25,11 @@ class Config:
     MONGO_HOST = os.getenv("MONGO_HOST")
     MONGO_DB = os.getenv("MONGO_DB")
     MONGO_URI_COMPLEMENT = os.getenv("MONGO_URI_COMPLEMENT", "?retryWrites=true&w=majority&appName=Cluster0")
-    MONGO_URI = f"mongodb+srv://{MONGO_USER}:{MONGO_PASS}@{MONGO_HOST}/{MONGO_DB}{MONGO_URI_COMPLEMENT}"
+    # MONGO_URI completo (ej. MongoDB local en Docker) tiene prioridad sobre las partes de Atlas
+    MONGO_URI = os.getenv("MONGO_URI") or f"mongodb+srv://{MONGO_USER}:{MONGO_PASS}@{MONGO_HOST}/{MONGO_DB}{MONGO_URI_COMPLEMENT}"
 
     # Configuración de API
-    API_TITLE = "MARKETPLACE_API"
+    API_TITLE = "SIT Marketplace API"
     API_VERSION = "v1"
     API_URL = os.getenv("API_URL")
     RESET_PASSWORD_URL = os.getenv("RESET_PASSWORD_URL")
@@ -51,14 +52,22 @@ class Config:
         "https://www.googleapis.com/auth/userinfo.email",
     ]
 
-    # Configuración de Email (SendGrid)
+    # Configuración de Email
+    # EMAIL_BACKEND: "sendgrid" (servidor) o "mailpit" (local: los correos se ven en http://localhost:8025)
+    EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "sendgrid")
     SENDGRID_API_KEY = os.getenv("SENDGRID_API_KEY")
+    EMAIL_FROM = os.getenv("EMAIL_FROM", "noreply-dev@yoibop.app")
+    SMTP_HOST = os.getenv("SMTP_HOST", "localhost")
+    SMTP_PORT = int(os.getenv("SMTP_PORT", "1025"))
 
     # Configuración de AWS
     AWS_ACCESS_KEY = os.getenv("AWS_ACCESS_KEY")
     AWS_SECRET_KEY = os.getenv("AWS_SECRET_KEY")
     AWS_BUCKET_NAME = os.getenv("AWS_BUCKET_NAME")
     AWS_REGION = os.getenv("AWS_REGION", "us-east-2")
+
+    # STORAGE_BACKEND: "s3" (servidor) o "local" (guarda en app/static/uploads y Flask las sirve)
+    STORAGE_BACKEND = os.getenv("STORAGE_BACKEND", "s3")
 
 class Development(Config):
     """

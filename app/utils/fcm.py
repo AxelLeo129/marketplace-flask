@@ -80,7 +80,7 @@ def build_customer_notification(status: str, order: dict, rejection_reason: str 
         },
         "accepted": {
             "title": f"Pedido #{order_number} en Preparación",
-            "body": f"🍳 Estamos cocinando tu pedido con todo el sabor de Yoi. Pronto saldrá para ti." if order_type == OrderType.DELIVERY.value else f"🔪 ¡Estamos preparando tu pedido! Te avisaremos en cuanto esté listo para retirar."
+            "body": f"🍳 Estamos preparando tu pedido. Pronto saldrá para ti." if order_type == OrderType.DELIVERY.value else f"🔪 ¡Estamos preparando tu pedido! Te avisaremos en cuanto esté listo para retirar."
         },
         "ready_to_pick_up": {
             "title": f"Pedido #{order_number} en camino" if order_type == OrderType.DELIVERY.value else f"Pedido #{order_number} Listo para Retiro",

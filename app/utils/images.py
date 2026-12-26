@@ -1,6 +1,7 @@
 import boto3
 from app.config import get_config
 import uuid
+from pathlib import Path
 from werkzeug.datastructures import FileStorage
 
 def upload_image_to_s3(image: FileStorage, filename: str = None, folder: str = "/"):
@@ -15,6 +16,9 @@ def upload_image_to_s3(image: FileStorage, filename: str = None, folder: str = "
     Returns:
         str: URL pública de la imagen en S3.
     """
+    if get_config().STORAGE_BACKEND == "local":
+        return save_image_locally(image, filename)
+
     try:
         credentials = get_config()
         s3_client = boto3.client(
@@ -47,4 +51,27 @@ def upload_image_to_s3(image: FileStorage, filename: str = None, folder: str = "
     
     except Exception as e:
         print(f"Error uploading image: {str(e)}")
+        return None
+
+
+# Carpeta donde se guardan las imágenes en desarrollo (Flask la sirve en /static/uploads)
+LOCAL_UPLOADS_DIR = Path(__file__).resolve().parent.parent / "static" / "uploads"
+
+
+def save_image_locally(image: FileStorage, filename: str = None):
+    """
+    Guarda la imagen en app/static/uploads en lugar de S3 (solo para desarrollo local).
+
+    Returns:
+        str: URL pública de la imagen servida por Flask, o None si falló.
+    """
+    try:
+        if filename is None:
+            filename = f"{uuid.uuid4()}.{image.filename.rsplit('.', 1)[-1].lower()}"
+        LOCAL_UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+        image.seek(0)
+        image.save(LOCAL_UPLOADS_DIR / filename)
+        return f"{get_config().API_URL}/static/uploads/{filename}"
+    except Exception as e:
+        print(f"Error saving image locally: {str(e)}")
         return None

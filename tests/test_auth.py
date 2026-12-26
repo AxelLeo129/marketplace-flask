@@ -1,5 +1,6 @@
 """Seguridad de autenticación: login, código de verificación y recuperación de contraseña."""
 import jwt
+import mongomock
 from werkzeug.security import check_password_hash
 
 
@@ -125,3 +126,44 @@ def test_el_token_de_dev_admin_expira(login):
     claims = jwt.decode(token, options={"verify_signature": False})
 
     assert "exp" in claims
+
+
+# ---------- registro ----------
+
+class FakeSession:
+    """Sesión falsa: mongomock no soporta transacciones."""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def start_transaction(self):
+        return self
+
+    def abort_transaction(self):
+        pass
+
+    def commit_transaction(self):
+        pass
+
+
+def test_registro_crea_cliente_sin_tiendas_aunque_las_pida(client, data, sent_emails, monkeypatch):
+    db = data["db"]
+    monkeypatch.setattr(db.client, "start_session", lambda: FakeSession())
+    original_insert = mongomock.collection.Collection.insert_one
+    monkeypatch.setattr(mongomock.collection.Collection, "insert_one",
+                        lambda self, doc, session=None: original_insert(self, doc))
+    store_id = str(data["store1"])
+
+    response = client.post("/auth/register", json={
+        "email": "nuevo@test.com", "password": "Secret123!", "repeat_password": "Secret123!",
+        "first_name": "Nuevo", "last_name": "Cliente", "phone": "+50211111111",
+        "apps": ["mobile"], "stores": [store_id],
+    })
+
+    assert response.status_code == 201
+    user = db.users.find_one({"email": "nuevo@test.com"})
+    assert user["stores"] == []
+    assert user["role"] == db.roles.find_one({"key": "customer"})["_id"]

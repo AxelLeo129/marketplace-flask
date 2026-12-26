@@ -69,7 +69,7 @@ def register(args):
             - `last_name` (str): Apellido del usuario.
             - `phone` (str): Número de teléfono del usuario.
             - `apps` (list): Lista de aplicaciones asociadas al usuario.
-            - `stores` (list): Lista de identificadores de las tiendas asociadas al usuario (opcional).
+            - `stores` (list): Se ignora. Los usuarios registrados son clientes y no tienen tiendas.
 
     Returns:
         Response: Respuesta HTTP con uno de los siguientes códigos de estado:
@@ -87,8 +87,7 @@ def register(args):
             "first_name": "John",
             "last_name": "Doe",
             "phone": "1234567890",
-            "apps": ["app1", "app2"],
-            "stores": ["64b5f2f2d4f5a1a1a1a1a1b2"]
+            "apps": ["mobile"]
         }
 
     Ejemplo de respuesta exitosa:
@@ -108,9 +107,9 @@ def register(args):
             "msg": "User already exists"
         }
 
-        HTTP/1.1 400 Bad Request
+        HTTP/1.1 404 Not Found
         {
-            "msg": "Invalid role ID"
+            "msg": "Role not found"
         }
 
         HTTP/1.1 500 Internal Server Error
@@ -120,7 +119,8 @@ def register(args):
 
     Notas:
         - Valida que las contraseñas coincidan, de lo contrario devuelve un error 400.
-        - Convierte los identificadores de `role` y `stores` a `ObjectId`. Si alguno no es válido, devuelve un error 400.
+        - Asigna siempre el rol de cliente (`CUSTOMER_KEY`) y una lista de tiendas vacía,
+          aunque el cuerpo traiga `role` o `stores`.
         - Genera un token de verificación de correo electrónico que se incluye en el correo de confirmación.
         - Si el correo ya está registrado, devuelve un error 409.
         - Envía un correo de verificación utilizando la plantilla `EmailType.ACCOUNT_VERIFICATION`.
@@ -134,7 +134,6 @@ def register(args):
         last_name = args.get("last_name")
         phone = args.get("phone")
         apps = args.get("apps")
-        stores = args.get("stores", [])
 
         if password != repeat_password:
             return jsonify({"msg": "Passwords do not match"}), 400
@@ -150,13 +149,6 @@ def register(args):
         if not role:
             return jsonify({ "msg": "Role not found" }), 404
 
-        converted_stores = []
-        for store in stores:
-            try:
-                converted_stores.append(ObjectId(store))
-            except Exception:
-                return jsonify({"msg": f"Invalid store ID: {store}"}), 400
-
         token, _exp = generate_token_with_expired()
 
         new_user = {
@@ -167,7 +159,9 @@ def register(args):
             "last_name": last_name,
             "phone": phone,
             "apps": apps,
-            "stores": converted_stores,
+            # El registro siempre crea clientes: nunca se asignan tiendas desde aquí,
+            # porque tener una tienda da acceso a sus órdenes (ver utils/permissions.py).
+            "stores": [],
             "enabled": False,
             "onboarding": {
                 "step": OnboardingStep.CREATED_USER.value

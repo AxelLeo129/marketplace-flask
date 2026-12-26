@@ -1,3 +1,7 @@
+import html
+import smtplib
+from email.message import EmailMessage
+
 from sendgrid import SendGridAPIClient
 from app.config import get_config
 from app.utils.enums import EmailType
@@ -53,6 +57,9 @@ def send_email(email: str, subject: str, dinamic_content: dict[str, str], templa
     """
     dinamic_content["subject"] = subject
 
+    if get_config().EMAIL_BACKEND == "mailpit":
+        return send_email_to_mailpit(email, subject, dinamic_content)
+
     draft = {
         "personalizations": [
             {
@@ -65,7 +72,7 @@ def send_email(email: str, subject: str, dinamic_content: dict[str, str], templa
             }
         ],
         "from": {
-            "email": "noreply-dev@yoibop.app"
+            "email": get_config().EMAIL_FROM
         },
         "template_id": templateId.value
     }
@@ -78,4 +85,38 @@ def send_email(email: str, subject: str, dinamic_content: dict[str, str], templa
         return result.status_code
     except Exception as e:
         print(e)
+        return 500
+
+
+def send_email_to_mailpit(email: str, subject: str, content: dict[str, str]) -> int:
+    """
+    Envía el correo a Mailpit (servidor SMTP de pruebas de Laragon) en lugar de SendGrid.
+
+    Las plantillas viven en SendGrid, así que aquí se arma un HTML simple con los datos
+    dinámicos (nombre, código, enlaces). Los correos se ven en http://localhost:8025.
+
+    Returns:
+        int: 202 si se envió (mismo código que SendGrid) o 500 si falló.
+    """
+    config = get_config()
+    rows = []
+    for key, value in content.items():
+        text = html.escape(str(value))
+        if str(value).startswith("http"):
+            text = f'<a href="{text}">{text}</a>'
+        rows.append(f"<tr><td><strong>{html.escape(key)}</strong></td><td>{text}</td></tr>")
+
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = config.EMAIL_FROM
+    message["To"] = email
+    message.set_content("\n".join(f"{k}: {v}" for k, v in content.items()))
+    message.add_alternative(f"<h2>{html.escape(subject)}</h2><table>{''.join(rows)}</table>", subtype="html")
+
+    try:
+        with smtplib.SMTP(config.SMTP_HOST, config.SMTP_PORT, timeout=5) as smtp:
+            smtp.send_message(message)
+        return 202
+    except OSError as e:
+        print(f"No se pudo enviar el correo a Mailpit ({config.SMTP_HOST}:{config.SMTP_PORT}): {e}")
         return 500

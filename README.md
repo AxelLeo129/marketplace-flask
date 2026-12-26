@@ -1,4 +1,4 @@
-## Contabot API
+## SIT Marketplace API
 
 ### Colaboradores
 <table>
@@ -19,13 +19,22 @@ Requirements: **Python 3.15** and **Poetry 2.x**.
 
 1. **Install Python 3.15 and Poetry**: see [python.org](https://www.python.org/downloads/) and the [Poetry website](https://python-poetry.org/docs/).
 
-2. **Install Dependencies** (creates a Python 3.15 virtual environment):
+2. **Configure environment**: copy `.env.example` to `.env`. As it is, it runs 100 % locally: MongoDB in Docker, emails in Mailpit (bundled with Laragon, http://localhost:8025) and images in `app/static/uploads`. Firebase is optional: put the service account JSON at `serviceAccountKey.json` to enable push notifications (both files are git-ignored).
+
+   Start MongoDB and load demo data (the seed **erases** the local database and refuses to run against Atlas):
+   ```bash
+   docker compose up -d
+   poetry run python -m app.seed
+   ```
+   Demo users (password `Demo1234!`): `demo.dev-admin@example.com`, `demo.stores-admin@example.com`, `demo.store-admin@example.com`, `demo.customer@example.com` and `demo.customer2@example.com`. Coupon: `BIENVENIDA10`.
+
+3. **Install Dependencies** (creates a Python 3.15 virtual environment):
    ```bash
    poetry env use 3.15
    poetry install
    ```
 
-3. **Run the Application** on port 8000 (`poetry shell` was removed in Poetry 2, use `poetry run`):
+4. **Run the Application** on port 8000 (`poetry shell` was removed in Poetry 2, use `poetry run`):
    ```bash
    FLASK_APP=app FLASK_RUN_PORT=8000 poetry run flask run
    ```
@@ -42,6 +51,7 @@ poetry run pytest
 - `tests/test_app.py`: the app starts and schemas validate correctly.
 - `tests/test_auth.py`: login, verification code (expiry, attempts, lockout) and password recovery.
 - `tests/test_permissions.py`: users can only access their own orders, stores, profile, devices and images.
+- `tests/test_local_dev.py`: seed safety guard, Mailpit emails and local image storage.
 
 ### Endpoints
 

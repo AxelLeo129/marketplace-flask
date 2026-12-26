@@ -183,3 +183,9 @@ app/schemas/__pycache__/
 *.py[cod]
 app/utils/__pycache__/
 *.py[cod]
+# Credenciales que nunca deben subirse
+serviceAccountKey.json
+client_secret.json
+
+# Imágenes subidas en desarrollo local
+app/static/uploads/

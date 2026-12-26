@@ -256,7 +256,7 @@ class Orders(MethodView):
                 custom_data=custom_data
             )
 
-            return format_response(201, { "order": created_order }, "Order created successfully")
+            return format_response(201, { "order": oid_to_string(created_order) }, "Order created successfully")
 
         except Exception as e:
             return format_response(500, {"error": f"Error creating order: {str(e)}"}, "Internal Server Error")

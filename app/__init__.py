@@ -1,4 +1,3 @@
-from bson import ObjectId
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 from flask_jwt_extended import JWTManager
@@ -6,30 +5,41 @@ from flask_pymongo import PyMongo
 from .config import get_config
 from flask_smorest import Api
 import logging
-from flask.json.provider import DefaultJSONProvider
-from datetime import date, datetime
+from decimal import Decimal
+from bson import json_util
+from flask_pymongo.helpers import BSONProvider
 import firebase_admin
 from firebase_admin import credentials
 import os
 from werkzeug.exceptions import HTTPException, UnprocessableEntity
 
-class UpdatedJSONProvider(DefaultJSONProvider):
-    def default(self, o):
-        if isinstance(o, date) or isinstance(o, datetime):
-            return o.astimezone().isoformat()
-        elif isinstance(o, ObjectId):
-            return str(o)
-        return super().default(o)
+class MongoJSONProvider(BSONProvider):
+    """
+    JSON de Flask-PyMongo (ObjectId, fechas de Mongo) que además acepta Decimal.
+
+    Swagger (apispec) escribe los mínimos de los campos Decimal como Decimal
+    y el JSON de PyMongo no sabe convertirlos, por eso /openapi.json daba 500.
+    """
+
+    def dumps(self, obj, **kwargs):
+        return json_util.dumps(obj, default=decimal_to_float)
+
+
+def decimal_to_float(value):
+    if isinstance(value, Decimal):
+        return float(value)
+    return json_util.default(value)
 
 
 def create_app():
     app = Flask(__name__, template_folder="templates")
-    app.json = UpdatedJSONProvider(app)
     current_config = get_config()
     app.config.from_object(current_config)
     cors = CORS(app)
     jwt = JWTManager(app)
     mongo = PyMongo(app)
+    # PyMongo instala su propio JSON al iniciar; se reemplaza aquí para que acepte Decimal
+    app.json = MongoJSONProvider(app)
 
     @jwt.token_verification_loader
     def allow_reset_tokens_only_on_reset(_jwt_header, jwt_data):
@@ -55,10 +65,15 @@ def create_app():
     # Inicializar Firebase Admin SDK
     firebase_cred_path = os.getenv("FIREBASE_CREDENTIALS_PATH", os.path.join(os.path.dirname(__file__), "serviceAccountKey.json"))
 
+    # Firebase es opcional en desarrollo: sin credencial la API arranca y las
+    # notificaciones push solo se registran en el log.
     if not firebase_admin._apps:
-        cred = credentials.Certificate(firebase_cred_path)
-        firebase_admin.initialize_app(cred)
-        app.logger.info("✅ Firebase Admin inicializado.")
+        if os.path.exists(firebase_cred_path):
+            cred = credentials.Certificate(firebase_cred_path)
+            firebase_admin.initialize_app(cred)
+            app.logger.info("✅ Firebase Admin inicializado.")
+        else:
+            app.logger.warning(f"⚠️ Sin credencial de Firebase ({firebase_cred_path}): notificaciones push desactivadas.")
 
     logging.basicConfig(
         level=logging.INFO,  # Puedes cambiar a DEBUG para más detalles
