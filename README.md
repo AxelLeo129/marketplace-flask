@@ -28,7 +28,7 @@ Requirements: **Python 3.15** and **Poetry 2.x**.
    ```
    Demo users (password `Demo1234!`): `demo.dev-admin@example.com`, `demo.stores-admin@example.com`, `demo.store-admin@example.com`, `demo.customer@example.com` and `demo.customer2@example.com`. Coupon: `BIENVENIDA10`.
 
-3. **Install Dependencies** (creates a Python 3.15 virtual environment):
+3. **Install Dependencies** (creates a Python 3.15 virtual environment in `.venv/` inside the project, configured by `poetry.toml`; VS Code detects it automatically):
    ```bash
    poetry env use 3.15
    poetry install
