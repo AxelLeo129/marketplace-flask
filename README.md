@@ -26,7 +26,7 @@ Requirements: **Python 3.15** and **Poetry 2.x**.
    docker compose up -d
    poetry run python -m app.seed
    ```
-   Demo users (password `Demo1234!`): `demo.dev-admin@example.com`, `demo.stores-admin@example.com`, `demo.store-admin@example.com`, `demo.customer@example.com` and `demo.customer2@example.com`. Coupon: `BIENVENIDA10`.
+   Demo users (password `Demo1234!`): `demo.dev-admin@example.com`, `demo.stores-admin@example.com`, `demo.store-admin@example.com`, `demo.customer@example.com` and `demo.customer2@example.com`. Coupon: `BIENVENIDA10`. It also creates sample orders and ratings so the admin home dashboard has data.
 
 3. **Install Dependencies** (creates a Python 3.15 virtual environment in `.venv/` inside the project, configured by `poetry.toml`; VS Code detects it automatically):
    ```bash
@@ -52,7 +52,10 @@ poetry run pytest
 - `tests/test_auth.py`: login, verification code (expiry, attempts, lockout) and password recovery.
 - `tests/test_permissions.py`: users can only access their own orders, stores, profile, devices and images.
 - `tests/test_local_dev.py`: seed safety guard, Mailpit emails and local image storage.
+- `tests/test_dashboard.py`: admin home summary (counts, sales, 7-day window) and per-store access.
 
 ### Endpoints
 
-- `/api/example` - GET - Returns a simple example message
+The full, up-to-date list is in Swagger: http://127.0.0.1:8000/docs (`/openapi.json`).
+
+- `/dashboard/summary` - GET - Summary for the admin home page: today's and last 7 days' orders by status, sales (completed orders) and average ticket, pending orders, ratings and, for `dev-admin`, system data. Optional `store_id` filter; `store-admin` only sees their own stores and customers get 403.

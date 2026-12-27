@@ -16,3 +16,4 @@ from . import orders
 from . import ratings
 from . import notifications
 from . import config
+from . import dashboard

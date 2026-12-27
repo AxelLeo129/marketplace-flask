@@ -6,7 +6,7 @@ from app import mongo
 from app.utils.decorators import validate_access
 from app.utils.enums import SortOrder
 from app.utils.response import format_response
-from app.utils.datetime import now, get_tz
+from app.utils.datetime import now, local_now
 from . import api_bp
 
 
@@ -400,10 +400,10 @@ class StoreCategoryByStore(MethodView):
             sort_direction = sort_order.value
 
             # 2. Hora actual para verificar disponibilidad
-            # Hora de Panamá (UTC-5); el día también se toma en hora local
-            local_now = now().astimezone(get_tz(-5))
-            current_day = local_now.strftime("%A")
-            current_hour = local_now.hour * 60 + local_now.minute
+            # Día y hora en la zona del negocio (Panamá)
+            current = local_now()
+            current_day = current.strftime("%A")
+            current_hour = current.hour * 60 + current.minute
 
             # 3. Pipeline para obtener categorías con productos activos
             pipeline = [
@@ -554,10 +554,10 @@ class StoreCategoryBySearch(MethodView):
                     sort_order = SortOrder.DESC
             sort_direction = sort_order.value
 
-            # Hora de Panamá (UTC-5); el día también se toma en hora local
-            local_now = now().astimezone(get_tz(-5))
-            current_day = local_now.strftime("%A")
-            current_hour = local_now.hour * 60 + local_now.minute
+            # Día y hora en la zona del negocio (Panamá)
+            current = local_now()
+            current_day = current.strftime("%A")
+            current_hour = current.hour * 60 + current.minute
 
             pipeline = [
                 {"$unwind": "$catalogs"},

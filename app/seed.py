@@ -12,6 +12,7 @@ Crea:
     - Un usuario demo por rol: demo.<rol>@example.com con la contraseña DEMO_PASSWORD.
     - Dos tiendas en Ciudad de Guatemala con catálogo disponible todos los días.
     - Productos con acompañamientos, categorías, un banner y un cupón.
+    - Pedidos y reseñas de ejemplo (para el panel de inicio del admin).
 """
 from datetime import datetime, timedelta
 
@@ -251,6 +252,57 @@ def seed_users(db, role_ids: dict, stores: dict) -> None:
     user("demo.customer2@example.com", "Cliente2", "customer", ["mobile"], customer=True)
 
 
+def seed_orders(db, stores: dict) -> None:
+    """Pedidos y reseñas de ejemplo para que el panel de inicio del admin tenga datos."""
+    customer = db.users.find_one({"email": "demo.customer@example.com"})
+    store_names = {s["_id"]: s["name"] for s in db.stores.find({}, {"name": 1})}
+    # (tienda, estado, total, hace cuántas horas)
+    demo_orders = [
+        ("zona10", "pending", 12.50, 0.2),
+        ("zona10", "pending", 8.75, 0.6),
+        ("zona10", "accepted", 15.00, 1),
+        ("zona10", "ready_to_pick_up", 9.25, 2),
+        ("zona10", "completed", 22.40, 3),
+        ("zona10", "completed", 18.10, 30),
+        ("zona10", "rejected", 6.00, 50),
+        ("zona10", "completed", 31.90, 100),
+        ("zona4", "pending", 11.00, 0.4),
+        ("zona4", "completed", 14.60, 5),
+        ("zona4", "cancelled", 7.30, 75),
+    ]
+    for number, (store_key, status, total, hours_ago) in enumerate(demo_orders, start=1):
+        result = db.orders.insert_one({
+            "order_number": number,
+            "user_id": customer["_id"],
+            "cart": [],
+            "subtotal": total, "discount": 0, "tax": 0, "shipping_cost": 0, "total": total,
+            "status": status,
+            "created_at": now() - timedelta(hours=hours_ago),
+            "customer": {
+                "_id": customer["_id"], "name": f"{customer['first_name']} {customer['last_name']}",
+                "email": customer["email"], "phone": customer["phone"],
+            },
+            "order_type": "pickup",
+            "address": {},
+            "store": stores[store_key],
+        })
+        if status == "completed":
+            db.ratings.insert_one({
+                "comment": "¡Muy rico, volveré!" if number % 2 else "Tardó un poco, pero bien.",
+                "rating": 5 if number % 2 else 4,
+                "customer": {
+                    "_id": customer["_id"], "first_name": customer["first_name"], "last_name": customer["last_name"],
+                    "phone": customer["phone"], "email": customer["email"],
+                },
+                "store": {"_id": stores[store_key], "name": store_names[stores[store_key]]},
+                "order_id": result.inserted_id,
+                "created_at": now() - timedelta(hours=hours_ago - 0.5),
+                "date": now() - timedelta(hours=hours_ago - 0.5),
+                "_deleted": False,
+                "enabled": False,
+            })
+
+
 def main() -> None:
     config = get_config()
     ensure_local_database(config.MONGO_URI)
@@ -269,6 +321,7 @@ def main() -> None:
     stores, _ = seed_catalog(db, image_url)
     db.stores.create_index([("location", GEOSPHERE)])
     seed_users(db, role_ids, stores)
+    seed_orders(db, stores)
 
     db.banners.insert_one({
         "name": "Bienvenida", "description": "Prueba el bibimbap", "store_id": stores["zona10"],
