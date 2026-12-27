@@ -34,9 +34,9 @@ Requirements: **Python 3.15** and **Poetry 2.x**.
    poetry install
    ```
 
-4. **Run the Application** on port 8000 (`poetry shell` was removed in Poetry 2, use `poetry run`):
+4. **Run the Application** on http://127.0.0.1:8000 (`poetry shell` was removed in Poetry 2, use `poetry run`). The app and port come from `.flaskenv`, so the same command works in Git Bash and PowerShell:
    ```bash
-   FLASK_APP=app FLASK_RUN_PORT=8000 poetry run flask run
+   poetry run flask run
    ```
 
    `DEBUG` is off by default. For local development add `DEBUG=True` to your `.env` to see error details in responses.
