@@ -1,9 +1,8 @@
-from datetime import datetime
 from flask.views import MethodView
 from flask_jwt_extended import jwt_required
 from bson import ObjectId
 from app import mongo
-from app.utils.datetime import now
+from app.utils.datetime import now, as_utc
 from app.utils.decorators import validate_access
 from app.utils.enums import SortOrder
 from app.utils.response import format_response
@@ -35,10 +34,10 @@ class CouponValidate(MethodView):
             if not coupon:
                     return format_response(404, {"error_code": "COUPON_NOT_FOUND", "not-fount": "Coupon not found" }, "Entity not found")
 
-            current_date = datetime.utcnow()
+            current_date = now()
 
             # 🔍 Validar si el cupón ha expirado
-            if current_date < coupon["start_date"] or current_date > coupon["end_date"]:
+            if current_date < as_utc(coupon["start_date"]) or current_date > as_utc(coupon["end_date"]):
                 return format_response(400, { "error_code": "COUPON_EXPIRED", "error": "Coupon is expired or not yet valid"}, "Bad Request")           
 
             # 🔍 Validar si el cupón aún tiene usos disponibles
@@ -188,7 +187,7 @@ class ActiveCoupons(MethodView):
             JSON: Lista de cupones disponibles según la fecha actual y disponibilidad.
         """
         try:
-            today = datetime.utcnow()
+            today = now()
 
             filter_criteria = {
                 "_deleted": {"$ne": True},

@@ -1,5 +1,4 @@
 import re
-from datetime import datetime
 from bson import ObjectId
 from flask.views import MethodView
 from flask_jwt_extended import get_jwt_identity, jwt_required
@@ -9,7 +8,7 @@ from app.utils.fcm import get_order_status_notification, build_customer_notifica
 from app.schemas.orders import CreateOrderSchema, ListOrdersRequestSchema, UpdateOrderStatusSchema, HistoryOrderRequestSchema
 from app.schemas.enums import OrderType 
 from app.utils.bson import oid_to_string
-from app.utils.datetime import now
+from app.utils.datetime import now, as_utc
 from app.utils.decorators import validate_access
 from app.utils.firebase import send_notification_to_store, send_notification_to_user
 from app.utils.response import format_response
@@ -174,10 +173,10 @@ class Orders(MethodView):
                 if not coupon:
                     return format_response(404, {"error_code": "COUPON_NOT_FOUND", "not-fount": "Coupon not found" }, "Entity not found")
 
-                current_date = datetime.utcnow()
+                current_date = now()
 
                 # 🔍 Validar si el cupón ha expirado
-                if current_date < coupon["start_date"] or current_date > coupon["end_date"]:
+                if current_date < as_utc(coupon["start_date"]) or current_date > as_utc(coupon["end_date"]):
                     return format_response(400, { "error_code": "COUPON_EXPIRED", "error": "Coupon is expired or not yet valid"}, "Bad Request")
 
                 # 🔍 Validar si la orden cumple con el mínimo requerido
